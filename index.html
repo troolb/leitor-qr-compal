@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Leitor de QR • Armários COMPAL</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef3fb;color:#102b55;font:16px Arial,sans-serif;min-height:100vh;display:grid;place-items:center;padding:16px}
+main{width:min(100%,560px);background:white;border:1px solid #d5dfeb;border-radius:18px;padding:20px;box-shadow:0 8px 30px #102b551a}
+h1{font-size:24px;margin:0 0 8px}p{line-height:1.45;color:#43556c}button,a{font:700 16px Arial;border:0;border-radius:10px;padding:13px 16px;background:#102b55;color:white;cursor:pointer;text-decoration:none;display:inline-block}
+#reader{position:relative;overflow:hidden;background:#0b1f39;border-radius:12px;min-height:160px;margin:14px 0}#reader video{display:block;width:100%;max-height:60vh;object-fit:contain}
+.frame{position:absolute;inset:12%;border:2px solid white;border-radius:12px;pointer-events:none;z-index:2;overflow:hidden}.line{position:absolute;left:0;right:0;height:3px;background:#f21a36;box-shadow:0 0 9px #f21a36;animation:sweep 1.5s ease-in-out infinite alternate}@keyframes sweep{from{top:2%}to{top:96%}}
+#status{min-height:2em}button[hidden],a[hidden],.frame[hidden]{display:none}button:focus-visible,a:focus-visible{outline:3px solid #438ddd}
+</style>
+<script defer src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+</head>
+<body><main>
+<h1>Consultar armário</h1>
+<p>Aponte para o QR Code da etiqueta. A consulta abre automaticamente quando o código é reconhecido.</p>
+<div style="position:relative"><div id="reader"></div><div id="frame" class="frame" hidden><div class="line"></div></div></div>
+<p id="status" role="status">Toque para iniciar a câmera.</p>
+<button id="start" type="button">Abrir câmera</button>
+<button id="stop" type="button" hidden>Parar câmera</button>
+<a id="back" hidden>Voltar ao sistema</a>
+</main>
+<script>
+(function(){
+ const params=new URLSearchParams(location.search);
+ const app=params.get('app')||'';
+ const validApp=/^https:\/\/script\.google\.com\/(?:a\/[^/]+\/)?macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(app);
+ const status=document.getElementById('status'),start=document.getElementById('start'),stop=document.getElementById('stop'),frame=document.getElementById('frame'),back=document.getElementById('back');
+ let reader=null,running=false,busy=false,found=false;
+ if(validApp){back.href=app;back.hidden=false}
+ else{status.textContent='Abra este leitor pelo sistema de Armários.';start.disabled=true;return}
+ async function close(){
+  const current=reader;reader=null;running=false;frame.hidden=true;stop.hidden=true;
+  if(current){try{await current.stop()}catch(e){}try{current.clear()}catch(e){}}
+ }
+ start.addEventListener('click',async()=>{
+  if(busy||running||found)return;
+  if(typeof Html5Qrcode==='undefined'){status.textContent='O leitor QR não carregou. Verifique a conexão e recarregue a página.';return}
+  if(!window.isSecureContext||!navigator.mediaDevices){status.textContent='Abra esta página por HTTPS para usar a câmera.';return}
+  busy=true;start.disabled=true;status.textContent='Solicitando acesso à câmera…';
+  try{
+   reader=new Html5Qrcode('reader',{verbose:false});
+   await reader.start({facingMode:'environment'},{fps:12,formatsToSupport:[Html5QrcodeSupportedFormats.QR_CODE]},async text=>{
+    if(found)return;
+    const code=String(text||'').trim();
+    if(!/^(?:LK-[A-F0-9]{24}|[0-9]{36})$/.test(code)){status.textContent='Este QR não é uma etiqueta de armário. Continue apontando.';return}
+    found=true;status.textContent='QR reconhecido. Abrindo consulta…';
+    await close();
+    location.replace(app+'?qr='+encodeURIComponent(code));
+   },()=>{});
+   if(found)return;
+   running=true;frame.hidden=false;stop.hidden=false;start.hidden=true;status.textContent='Câmera ativa. Centralize a etiqueta.';
+  }catch(e){
+   await close();start.hidden=false;
+   status.textContent='Não foi possível abrir a câmera. Verifique a permissão do navegador e tente novamente.';
+  }finally{busy=false;start.disabled=false}
+ });
+ stop.addEventListener('click',async()=>{await close();start.hidden=false;status.textContent='Câmera parada.'});
+ window.addEventListener('pagehide',()=>{if(reader){try{reader.stop().catch(()=>{})}catch(e){}}});
+})();
+</script>
+</body>
+</html>
